@@ -46,6 +46,32 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#saveEntry').click();
     await page.locator('#view-home.active').waitFor();
     assert.equal(await page.evaluate(() => offeringOutstanding()), 400);
+    // La cobertura reduce otros apartados sin duplicar el gasto ni mover el ahorro real.
+    const prior=await page.evaluate(()=>structuredClone(state));
+    await page.evaluate(async()=>{state=mkState();state.services=[];state.cycles=[];state.settings.opening=3000;
+      state.openingAlloc={...zeroBuckets(),food:500,fun:300,emergency:2200};state.savingsTransfers=[{id:'synthetic-saving',date:sd(),created:1,direction:'deposit',amount:2000}];await persist();render();});
+    await entry('expense','9','Comida U');
+    await page.locator('#budgetCoverage summary').click();
+    assert.ok((await page.locator('#budgetCoverage').innerText()).includes('Salidas → Comida U: $3.00'));
+    assert.equal(await page.evaluate(()=>envelopeTotals().food),0);
+    assert.equal(await page.evaluate(()=>envelopeTotals().fun),0);
+    assert.equal(await page.evaluate(()=>envelopeTotals().emergency),2100);
+    assert.equal(await page.evaluate(()=>savingsBalance()),2000);
+    assert.equal(await page.evaluate(()=>physicalChecking()),100);
+    await page.reload();await page.locator('#personalPlan').getByText('Disponible esta semana').waitFor();
+    assert.equal(await page.evaluate(()=>envelopeTotals().emergency),2100);
+    await entry('expense','3','Invitaciones');
+    await page.locator('#budgetCoverage').getByText('Falta cubrir $2.00.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>savingsBalance()),2000);
+    assert.equal(await page.evaluate(()=>Object.values(envelopeTotals()).every(n=>n>=0)),true);
+    assert.equal(await page.evaluate(()=>safePaymentInfo().allowed),0);
+    await page.locator('#budgetCoverage summary').click();
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:844});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'coverage fits mobile');
+    }
+    await page.locator('#budgetCoverage').screenshot({path:path.join(artifacts,'coverage.png')});
+    await page.evaluate(async s=>{state=s;await persist();render();},prior);
     await entry('income', '100.79', 'Ahorro recuperado');
     assert.equal(await page.evaluate(() => totals().mi), 6000);
     assert.equal(await page.evaluate(() => physicalChecking()), 15879);
@@ -128,7 +154,7 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#personalPlan').getByText('Disponible esta semana').waitFor();
     assert.equal(await page.evaluate(() => offeringOutstanding()), 500);
     assert.deepEqual(errors, []);
-    console.log('PASS: registro, ofrenda parcial, ahorro recuperado, corrección, persistencia, ajustes, CSV seguro, respaldo/restauración, 15 vistas responsivas y registro offline.');
+    console.log('PASS: registro, ofrenda, ahorro, corrección, cobertura de excesos, faltante visible, protección de ahorro, persistencia, CSV, restauración, 15 vistas responsivas y registro offline.');
     await context.close();
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); server.close(); process.exitCode = 1; });

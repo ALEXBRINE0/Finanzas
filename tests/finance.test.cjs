@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const root = path.join(__dirname, '..');
+const root = process.env.FINANCE_TEST_ROOT || path.join(__dirname, '..');
 const inline = fs.readFileSync(path.join(root, 'index.html'), 'utf8').match(/<script>\s*([\s\S]*?)<\/script>/)[1].replace(/main\(\);\s*$/, '');
 function app() {
   class TestDate extends Date { constructor(...args) { super(...(args.length ? args : [2026,10,25,12])); } static now() { return new TestDate().getTime(); } }
@@ -52,7 +52,8 @@ test('legacy allocations remain unchanged and old transport still consumes fun',
   assert.equal(run('envelopeTotals().offering'), 0);
   assert.equal(run('state.movements[0].alloc.essentials'), undefined);
   run("state.movements.push({type:'expense',category:'Transporte',amount:50,date:sd(),planVersion:1})");
-  assert.equal(run('envelopeTotals().essentials'), -50);
+  assert.equal(run('envelopeTotals().essentials'), 0);
+  assert.equal(run('envelopeTotals().fun'), 50);
 });
 test('weekly necessities do not refill after spending; renew next Monday', () => {
   const run = app();
@@ -133,6 +134,92 @@ test('unreconciled envelopes never recommend voluntary debt payments', () => {
   run(`state.settings.foodDay=0;state.settings.essentialsWeekly=0;state.settings.safetyWeeks=1;
     state.movements=[{type:'income',amount:10000,date:sd(),alloc:{debt:10000}}];
     state.adjustments.push({delta:-100});`);
-  assert.equal(run('safePaymentInfo().budgetGap'), -100);
+  assert.equal(run('envelopePlan().shortfall'), 100);
   assert.equal(run('safePaymentInfo().allowed'), 0);
+});
+test('overspending food uses fun, then only untransferred emergency, keeping cents', () => {
+  const run = app();
+  run(`state.services=[];state.settings.opening=3000;state.openingAlloc={...zeroBuckets(),food:500,fun:300,emergency:2200};
+    state.savingsTransfers=[{direction:'deposit',amount:2000}];
+    state.movements=[{type:'expense',category:'Comida U',amount:900,date:sd()}];`);
+  assert.equal(run('envelopeTotals().food'), 0);
+  assert.equal(run('envelopeTotals().fun'), 0);
+  assert.equal(run('envelopeTotals().emergency'), 2100);
+  assert.equal(run('savingsBalance()'), 2000);
+  assert.equal(run('Object.values(envelopeTotals()).reduce((n,x)=>n+x,0)'), 2100);
+  assert.equal(run('totals().cash'), 2100);
+});
+test('flexible sources never spend protected reserves or transferred savings', () => {
+  const run = app();
+  const p = JSON.parse(run(`JSON.stringify(coverEnvelopeDeficits({food:500,services:200,debt:300,essentials:100,offering:100,fun:-900,emergency:2000},2300,2000))`));
+  assert.equal(p.buckets.fun, 0);
+  for (const [k,n] of Object.entries({food:500,services:200,debt:300,essentials:100,offering:100,emergency:2000})) assert.equal(p.buckets[k],n);
+  assert.equal(p.shortfall,900);
+  assert.ok(Object.values(p.buckets).every(n=>n>=0));
+});
+test('unassigned money is consumed before another envelope', () => {
+  const run = app();
+  assert.equal(run(`(()=>{const p=coverEnvelopeDeficits({...zeroBuckets(),food:-500,fun:1000},1000,0);return p.buckets.fun===1000&&p.transfers[0].from==='unassigned'&&p.transfers[0].amount===500&&p.shortfall===0;})()`),true);
+});
+test('adjustments reduce flexible budgets, not cash a second time', () => {
+  const run=app();
+  run(`state.settings.opening=3000;state.openingAlloc={...zeroBuckets(),food:1000,fun:1000,emergency:1000};state.adjustments=[{delta:-1200}];`);
+  assert.equal(run('envelopeTotals().fun'),0);
+  assert.equal(run('envelopeTotals().emergency'),800);
+  assert.equal(run('totals().cash'),1800);
+  assert.equal(run('envelopePlan().shortfall'),0);
+});
+test('income repairs uncovered reserves after offering before new allocations', () => {
+  const run=app();
+  run(`state.settings.opening=1000;state.openingAlloc={...zeroBuckets(),debt:1000};state.adjustments=[{delta:-1000}];
+    var allocation=allocate(2000,envelopeTotals(),{income:true,weekly:true,date:sd()});`);
+  assert.equal(run('allocation.offering'),200);
+  assert.equal(run('allocation.repair'),1000);
+  assert.equal(run('Object.values(allocation).reduce((n,x)=>n+x,0)'),2000);
+  run("state.movements.push({type:'income',date:sd(),amount:2000,alloc:allocation})");
+  assert.equal(run('envelopePlan().shortfall'),0);
+  assert.equal(run('Object.values(envelopeTotals()).reduce((n,x)=>n+x,0)'),2000);
+});
+test('deleting an expense recomputes covers without retaining duplicate transfers', async () => {
+  const run=app();
+  run(`persist=async()=>true;render=()=>{};showToast=()=>{};state.settings.opening=2000;state.openingAlloc={...zeroBuckets(),food:500,fun:500,emergency:1000};
+    state.movements=[{id:'expense',type:'expense',category:'Comida U',amount:800,date:sd()}];`);
+  assert.equal(run('envelopeTotals().fun'),200);
+  await run("deleteMovement('expense')");
+  assert.equal(run('envelopeTotals().fun'),500);
+  assert.equal(run('envelopePlan().transfers.length'),0);
+  assert.equal(run('totals().cash'),2000);
+});
+test('coverage projections are pure, repeatable and preserve the accounting identity', () => {
+  const run=app();
+  assert.equal(run(`(()=>{let seed=17;const next=()=>{seed=(seed*1664525+1013904223)>>>0;return seed;};
+    for(let i=0;i<3000;i++){const raw=zeroBuckets();for(const k of Object.keys(raw))raw[k]=next()%20001-10000;
+      const original=JSON.stringify(raw),cash=next()%40001-10000,saved=next()%5000;
+      const p=coverEnvelopeDeficits(raw,cash,saved),again=coverEnvelopeDeficits(raw,cash,saved);
+      const total=Object.values(p.buckets).reduce((n,x)=>n+x,0);
+      if(JSON.stringify(raw)!==original||JSON.stringify(p)!==JSON.stringify(again)||Object.values(p.buckets).some(x=>!Number.isSafeInteger(x)||x<0)||total+p.unassigned-p.shortfall!==cash)return false;
+      for(const k of ['food','services','debt','essentials','offering'])if(p.buckets[k]!==Math.max(0,raw[k]))return false;
+      if(p.buckets.emergency<Math.min(saved,Math.max(0,raw.emergency)))return false;
+    }return true;})()`),true);
+});
+test('a donation above its reserve stays an advance and is not charged again by rebalancing', async () => {
+  const run=app();
+  run(`persist=async()=>true;render=()=>{};showToast=()=>{};state.settings.opening=5000;
+    state.openingAlloc={...zeroBuckets(),food:1000,emergency:2000,fun:2000};
+    state.movements=[{type:'expense',category:'Ofrenda',amount:500,date:sd(),created:1}];`);
+  assert.equal(run('offeringOutstanding()'),-500);
+  assert.equal(run('Object.values(envelopeTotals()).reduce((n,x)=>n+x,0)'),4500);
+  await run('rebalanceBuckets()');
+  assert.equal(run('Object.values(envelopeTotals()).reduce((n,x)=>n+x,0)'),4500);
+  assert.equal(run('totals().cash'),4500);
+  assert.equal(run('envelopeTotals().offering'),0);
+});
+test('saved cash missing from a legacy allocation is never treated as unassigned spending cash', () => {
+  const run=app();
+  const p=JSON.parse(run('JSON.stringify(coverEnvelopeDeficits({...zeroBuckets(),food:-500},500,1000))'));
+  assert.equal(p.buckets.emergency,1000);
+  assert.equal(p.buckets.food,0);
+  assert.equal(p.shortfall,500);
+  assert.equal(p.unassigned,0);
+  assert.equal(p.transfers.length,0);
 });
