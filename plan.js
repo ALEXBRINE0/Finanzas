@@ -1,4 +1,48 @@
 /* Reglas de presupuesto en centavos. Sin red, pagos ni dependencias externas. */
+// Proyección derivada: conserva los movimientos originales y explica las coberturas.
+function coverEnvelopeDeficits(raw, cash, saved) {
+  const buckets = { ...raw, emergency: Math.max(raw.emergency, Math.max(0, saved)) }, transfers = [];
+  // Un respaldo antiguo puede haber dejado ahorro real fuera de los apartados.
+  // Eso no convierte el dinero de otra cuenta en efectivo libre para cubrir gastos.
+  let unassigned = Math.max(0, cash - Object.values(buckets).reduce((n, x) => n + x, 0));
+  const takeFlexible = (to, needed) => {
+    for (const from of ['fun', 'emergency']) {
+      if (from === to || needed <= 0) continue;
+      const floor = from === 'emergency' ? Math.max(0, saved) : 0;
+      const amount = Math.min(needed, Math.max(0, buckets[from] - floor));
+      if (!amount) continue;
+      buckets[from] -= amount; needed -= amount;
+      transfers.push({ from, to, amount });
+    }
+    return needed;
+  };
+  for (const key of ['food', 'essentials', 'services', 'debt', 'offering', 'fun', 'emergency']) {
+    if (buckets[key] >= 0) continue;
+    const deficit = -buckets[key]; buckets[key] = 0;
+    const free = Math.min(deficit, unassigned);
+    if (free) { unassigned -= free; transfers.push({ from: 'unassigned', to: key, amount: free }); }
+    takeFlexible(key, deficit - free);
+  }
+  // Conciliaciones, préstamos y adelantos también pueden reducir el efectivo que respalda el plan.
+  const gap = Math.max(0, Object.values(buckets).reduce((n, x) => n + x, 0) - cash);
+  const shortfall = takeFlexible('balance', gap);
+  return { buckets, transfers, shortfall, unassigned: Math.max(0, cash - Object.values(buckets).reduce((n, x) => n + x, 0)) };
+}
+function envelopePlan() { return coverEnvelopeDeficits(rawEnvelopeTotals(), totals().cash, savingsBalance()); }
+function envelopeTotals() { return envelopePlan().buckets; }
+function budgetBucketName(key) {
+  return { food: 'Comida U', essentials: 'Necesidades', services: 'Servicios', debt: 'Deudas', offering: 'Ofrenda', fun: 'Salidas', emergency: 'Emergencia pendiente de transferir', unassigned: 'Dinero sin asignar', balance: 'Saldo registrado' }[key] || key;
+}
+function coverageMarkup(plan) {
+  const rows = plan.transfers.map(t => `<li>${esc(budgetBucketName(t.from))} → ${esc(budgetBucketName(t.to))}: <b>${t.from === 'emergency' ? guardedAmount(t.amount) : dol(t.amount)}</b></li>`).join('');
+  return `${plan.shortfall ? `<div class="notice danger"><span><b>Falta cubrir ${dol(plan.shortfall)}.</b> No alcanza el dinero para respaldar todos los apartados protegidos. Revisa el saldo y los movimientos; no uses cobros ajenos ni cuentes un ingreso que todavía no llegó. Los próximos ingresos propios cubrirán este faltante antes de repartir el resto, después de reservar la ofrenda que corresponda.</span></div>` : ''}
+    ${rows ? `<details class="card" style="margin-top:10px"><summary>Cobertura de excesos y diferencias</summary><p class="tip">Estas reasignaciones muestran cómo queda tu presupuesto con el dinero registrado. No son gastos adicionales ni transferencias bancarias.</p><ul class="small" style="padding-left:18px;line-height:1.6">${rows}</ul><p class="tip">Se usa primero dinero sin asignar, luego Salidas y al final Emergencia pendiente de transferir. Las reservas protegidas y el ahorro ya transferido no se usan como fuente.</p></details>` : ''}`;
+}
+function expenseCoveragePreview(category, amount) {
+  const raw = rawEnvelopeTotals(), key = expenseBucket({ category, planVersion: 1 });
+  raw[key] -= amount;
+  return coverEnvelopeDeficits(raw, totals().cash - amount, savingsBalance());
+}
 function expenseBucket(m) {
   if (m.category === 'Ofrenda') return 'offering';
   if (m.category === 'Invitaciones') return 'fun';
