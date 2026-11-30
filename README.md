@@ -1,7 +1,7 @@
 # MiDinero — Guía de uso
 
 **Controla tus ingresos, gastos, ahorros, préstamos y pagos compartidos desde el teléfono, sin complicarte.**  
-Manual para usuarios de **MiDinero v3.9**.
+Manual para usuarios de **MiDinero v4.0**.
 
 > Esta guía se refiere a las funciones de uso diario. No necesitas saber programar.
 
@@ -46,7 +46,13 @@ En **Registrar → Recibí dinero**, introduce el monto y la fuente (trabajo, fa
 
 En **Registrar → Gasté dinero**, escribe el monto y el tipo de gasto. La comida que marques como **Comida en la U** reduce el apartado semanal. Usa **Invité a otras personas** para invitaciones y registra tu comida por separado si un mismo recibo incluye ambas cosas. Los nuevos gastos de **Transporte** y **Otras necesidades planificadas** usan Necesidades; **Ofrenda entregada** usa la reserva de ofrenda. Los demás gastos personales consumen Salidas. Los registros anteriores conservan sus apartados originales.
 
-Puedes registrar un gasto mayor a tu presupuesto: el apartado puede quedar **negativo** para mostrarte cuánto te excediste.
+Puedes registrar un gasto mayor a su apartado. La app cubre el exceso primero con dinero sin asignar, luego con **Salidas** y finalmente con **Emergencia pendiente de transferir**. No reduce como fuente comida, necesidades, servicios, ofrenda, deudas ni el ahorro transferido. Si no alcanza, aparece **Falta cubrir $X** y los apartados se muestran desde $0.
+
+Abre **Cobertura de excesos y diferencias**, junto a los apartados, para ver qué se redujo. Ejemplo: Comida tenía $5 y gastaste $9; puede tomar $3 de Salidas y $1 de Emergencia pendiente de transferir, dejando Comida en $0. No mueve dinero del banco ni vuelve a registrar el gasto.
+
+Las diferencias entre el dinero registrado y el total de apartados también reducen esas reservas flexibles, con explicación visible. Si queda un faltante de reservas protegidas, el próximo ingreso personal reserva primero su ofrenda y después cubre el faltante antes de repartir el resto. La vista previa y el CSV muestran esa cobertura.
+
+Las coberturas son un cálculo sobre el historial actual, no cargos adicionales guardados: al recibir dinero, corregir o eliminar un registro, o reorganizar el presupuesto, se recalculan. Los movimientos originales y el dinero real se conservan. Cubrir un exceso no aumenta el límite semanal para gustos.
 
 ### 3. Pagué una cuota
 
@@ -72,7 +78,7 @@ Desde la actualización, cada ingreso nuevo libre reserva primero el **10 %**, r
 
 La tarjeta muestra el próximo domingo, incluido hoy si es domingo. Si no entregas, la reserva pendiente pasa a las semanas siguientes. Abre la aplicación el domingo: **no hay notificaciones en segundo plano**.
 
-Después de hacer la entrega real, pulsa **Registrar lo que ya entregué**, verifica fecha e importe y guarda. Puedes registrar una entrega parcial. Solo entonces baja el saldo y se consume la reserva, sin descontarla de Salidas. Una entrega mayor que la reserva se muestra en negativo como adelanto y compensa reservas posteriores. Confirma siempre el efectivo real antes de entregar.
+Después de hacer la entrega real, pulsa **Registrar lo que ya entregué**, verifica fecha e importe y guarda. Puedes registrar una entrega parcial. Solo entonces baja el saldo y se consume la reserva, sin descontarla de Salidas. Una entrega mayor que la reserva se conserva como adelanto y compensa reservas posteriores. El apartado muestra $0; su efecto en caja se cubre con fondos flexibles o se muestra como faltante. Confirma siempre el efectivo real antes de entregar.
 
 Los préstamos, sus devoluciones, cobros de servicios, saldo inicial y reorganizaciones no generan ofrenda.
 
@@ -96,7 +102,7 @@ En Ajustes eliges qué días vas a la U y el presupuesto por día. Por ejemplo, 
 
 - Si esta semana ya apartaste $10, recibir otro ingreso no hace que reserve $10 de nuevo por el simple hecho de haber gastado durante esa misma semana.
 - Si el siguiente lunes quedaron $4 de comida, intentará completar solamente los $6 que faltan al entrar dinero.
-- Si te excedes, el apartado puede aparecer en negativo.
+- Si te excedes, se aplica la cobertura automática y se muestra de qué fondos salió el exceso. Si faltan fondos, aparece un faltante único.
 
 ## Emergencia: dinero reservado vs. dinero realmente ahorrado
 
@@ -158,7 +164,7 @@ Para corregir: **Deshacer factura**, **Fue pago antiguo** o marcar un Yappy como
 3. Introduce el saldo real de la **misma cuenta de uso diario**, **incluyendo Yappy reservados que estén en ella**, pero **sin sumar otra cuenta de emergencia**.
 4. Guarda. La diferencia queda en **Historial → Ajustes de saldo** como corrección, **no como ingreso o gasto**.
 
-El ajuste **no reorganiza automáticamente** los apartados. Si estos quedan descuadrados, revisa **Ajustes → Reorganizar el saldo actual**. Si descubres después el movimiento olvidado, puedes deshacer la conciliación y registrarlo correctamente.
+El ajuste queda registrado sin inventar ingresos o gastos. La cobertura reduce primero Salidas y Emergencia pendiente de transferir si los apartados superan el dinero registrado. Un faltante que no pueda cubrirse permanece visible. **Reorganizar el saldo actual** sigue siendo una acción manual que cambia el reparto general. Si descubres después el movimiento olvidado, puedes deshacer la conciliación y registrarlo correctamente.
 
 ## Historial
 
@@ -185,13 +191,13 @@ Después de instalarla y abrirla correctamente una vez, puede usarse sin conexi�
 ## Rutina para crear el hábito
 
 - **Cuando entra dinero:** Regístralo.
-- **Cuando gastas:** Regístralo, aunque te excedas.
+- **Cuando gastas:** Regístralo, aunque te excedas, y revisa qué reserva se redujo para cubrirlo.
 - **Cuando te pagan un servicio:** Regístralo en Compartidos.
 - **Una vez por semana:** compara saldos y revisa comida, salidas y préstamos.
 - **Una vez al mes:** revisa deudas, fechas de cobro y guarda una copia.
 
 ---
 
-**Versión documentada:** MiDinero 3.9.
+**Versión documentada:** MiDinero 4.0.
 
 Antes de actualizar, exporta un respaldo JSON. Mantén la misma dirección web y el mismo navegador para conservar el almacenamiento. Consulta `docs/PROJECT_CONTEXT.md` para desarrollo, pruebas y reversión.
