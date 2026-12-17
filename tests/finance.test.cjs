@@ -223,3 +223,53 @@ test('saved cash missing from a legacy allocation is never treated as unassigned
   assert.equal(p.unassigned,0);
   assert.equal(p.transfers.length,0);
 });
+test('food pause: income skips food, then resumes by itself on the return date', () => {
+  const run=app();
+  run("state.settings.foodPauseUntil='2027-03-03';normalise(state)");
+  assert.equal(run('foodTarget()'),0);
+  const a=JSON.parse(run('JSON.stringify(allocate(10000,envelopeTotals(),{weekly:true,income:true,date:sd()}))'));
+  assert.deepEqual(a,{food:0,services:0,debt:4005,emergency:3115,essentials:100,offering:1000,repair:0,fun:1780});
+  assert.equal(run("foodTarget('2027-02-28')"),0);
+  assert.equal(run("foodTarget('2027-03-01')"),600); // Regreso miércoles: mié, jue y vie.
+  assert.equal(run("foodTarget('2027-03-08')"),1000);
+  assert.equal(run("foodWeekInfo('2027-03-08').need"),1000);
+  assert.equal(run("futureFoodNeed('2027-02-22',3)"),1600);
+  run("state.settings.foodPauseUntil=''");
+  assert.equal(run('foodTarget()'),1000);
+  assert.equal(run('futureFoodNeed(sd(),4)'),3000);
+});
+test('a Sunday class counts as the last day of the return week', () => {
+  const run=app();
+  run("state.settings.foodWeekdays=[0,1];state.settings.foodPauseUntil='2027-03-07'");
+  assert.equal(run("foodTarget('2027-03-01')"),200);
+});
+test('releasing food moves every cent to other envelopes without touching cash, offering or savings', () => {
+  const run=app();
+  run(`state.movements=[{id:'a',type:'income',amount:10000,date:sd(),created:1,alloc:allocate(10000,zeroBuckets(),{weekly:true,income:true,date:sd()})}];
+    state.savingsTransfers=[{id:'s',direction:'deposit',amount:500}];
+    var before=envelopeTotals(),cash=totals().cash;`);
+  assert.equal(run('foodReleaseSnapshot()'),null);
+  run("state.settings.foodPauseUntil='2027-03-01';state.rebalance=foodReleaseSnapshot().rebalance");
+  const before=JSON.parse(run('JSON.stringify(before)')),after=JSON.parse(run('JSON.stringify(envelopeTotals())'));
+  assert.equal(before.food,1000);
+  assert.deepEqual(after,{...before,food:0,debt:before.debt+450,emergency:before.emergency+350,fun:before.fun+200});
+  assert.equal(run('totals().cash===cash'),true);
+  assert.equal(run('savingsBalance()'),500);
+  assert.equal(run('foodReleaseSnapshot()'),null);
+  assert.equal(run("foodWeekInfo('2027-03-01').need"),1000);
+});
+test('released food covers an existing shortfall first', () => {
+  const run=app();
+  run(`state.settings.essentialsWeekly=0;state.settings.opening=1000;state.openingAlloc={...zeroBuckets(),food:1000};
+    state.adjustments=[{delta:-300}];state.settings.foodPauseUntil='2027-03-01';`);
+  assert.equal(run('envelopePlan().shortfall'),300);
+  run('state.rebalance=foodReleaseSnapshot().rebalance');
+  assert.equal(run('envelopePlan().shortfall'),0);
+  assert.equal(run('Object.values(envelopeTotals()).reduce((n,x)=>n+x,0)'),700);
+});
+test('old backups get no pause and malformed pause dates are rejected', () => {
+  const run=app();
+  run('delete state.settings.foodPauseUntil;normalise(state)');
+  assert.equal(run('state.settings.foodPauseUntil'),'');
+  for(const bad of ['"2027-02-30"','"<b>"','5','null'])assert.throws(()=>run(`state=mkState();state.settings.foodPauseUntil=${bad};normalise(state)`));
+});

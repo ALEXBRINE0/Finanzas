@@ -98,6 +98,30 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#settingsForm button[type="submit"]').click();
     await page.locator('#view-home.active').waitFor();
     await page.locator('#bottomNav [data-go="settings"]').click();
+    // Pausa de comida: reparte lo apartado, conserva el saldo, persiste y se puede quitar.
+    const beforePause=await page.evaluate(()=>({state:structuredClone(state),cash:totals().cash,food:envelopeTotals().food}));
+    assert.equal(beforePause.food>0,true);
+    const back=await page.evaluate(()=>{const d=new Date();return localISO(new Date(d.getFullYear(),d.getMonth()+3,1))});
+    await page.locator('#foodPauseUntil').fill('2020-01-01');
+    await page.locator('#settingsForm button[type="submit"]').click();
+    assert.equal(await page.evaluate(()=>state.settings.foodPauseUntil),'');
+    await page.locator('#foodPauseUntil').fill(back);
+    await page.locator('#settingsForm button[type="submit"]').click();
+    await page.locator('#weeklyFoodCard').getByText('En pausa').waitFor();
+    await page.reload();
+    await page.locator('#weeklyFoodCard').getByText('En pausa').waitFor();
+    assert.deepEqual(await page.evaluate(()=>({cash:totals().cash,food:envelopeTotals().food})),{cash:beforePause.cash,food:0});
+    await page.setViewportSize({width:320,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'pause fits mobile');
+    await page.setViewportSize({width:390,height:844});
+    await page.screenshot({path:path.join(artifacts,'pause.png'),fullPage:true});
+    await page.locator('#bottomNav [data-go="settings"]').click();
+    assert.equal(await page.locator('#foodPauseUntil').inputValue(),back);
+    await page.locator('#foodPauseUntil').fill('');
+    await page.locator('#settingsForm button[type="submit"]').click();
+    await page.locator('#weeklyFoodCard').getByText('Meta $10.00').waitFor();
+    await page.evaluate(async s=>{state=s;await persist();render();},beforePause.state);
+    await page.locator('#bottomNav [data-go="settings"]').click();
     // Exportación CSV y protección de fórmulas.
     await page.evaluate(() => { state.movements[0].note = '=HYPERLINK("https://example.invalid")'; });
     const csvPromise = page.waitForEvent('download');

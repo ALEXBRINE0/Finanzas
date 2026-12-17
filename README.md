@@ -1,7 +1,7 @@
 # MiDinero — Guía de uso
 
 **Controla tus ingresos, gastos, ahorros, préstamos y pagos compartidos desde el teléfono, sin complicarte.**  
-Manual para usuarios de **MiDinero v4.0**.
+Manual para usuarios de **MiDinero v4.1**.
 
 > Esta guía se refiere a las funciones de uso diario. No necesitas saber programar.
 
@@ -104,6 +104,12 @@ En Ajustes eliges qué días vas a la U y el presupuesto por día. Por ejemplo, 
 - Si el siguiente lunes quedaron $4 de comida, intentará completar solamente los $6 que faltan al entrar dinero.
 - Si te excedes, se aplica la cobertura automática y se muestra de qué fondos salió el exceso. Si faltan fondos, aparece un faltante único.
 
+### Pausar la comida en vacaciones
+
+En **Ajustes → ¿Sin clases?** escribe el día que regresas a la U y guarda. Hasta entonces la meta de comida es $0 y los ingresos se reparten entre los demás apartados. Si ya tenías comida apartada, la app te pregunta si quieres repartirla: primero cubre faltantes, necesidades y servicios próximos, y el resto usa tus porcentajes. Tu saldo no cambia.
+
+La comida se reactiva sola la semana en que regresas, contando solo los días de clase desde esa fecha. Para quitar la pausa antes, borra la fecha; el dinero ya repartido no vuelve automáticamente a Comida.
+
 ## Emergencia: dinero reservado vs. dinero realmente ahorrado
 
 **Apartar** en MiDinero significa destinar dinero dentro del presupuesto. **Pasar a ahorro** significa que tú hiciste una transferencia real entre cuentas y deseas registrarla.
@@ -198,6 +204,6 @@ Después de instalarla y abrirla correctamente una vez, puede usarse sin conexi�
 
 ---
 
-**Versión documentada:** MiDinero 4.0.
+**Versión documentada:** MiDinero 4.1.
 
 Antes de actualizar, exporta un respaldo JSON. Mantén la misma dirección web y el mismo navegador para conservar el almacenamiento.
